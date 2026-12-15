@@ -11,7 +11,7 @@ implementing new ways of **recording** and **remembering**.
 ---
 
 <!-- activity starts -->
-Last 30 days: 321 commits · 248 pull requests — updated 2026-12-14
+Last 30 days: 310 commits · 267 pull requests — updated 2026-12-15
 <!-- activity ends -->
 
 ---
