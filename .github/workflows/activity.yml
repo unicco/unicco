@@ -18,12 +18,14 @@ jobs:
       - name: Collect and write activity
         env:
           GH_TOKEN: ${{ secrets.METRICS_TOKEN }}
+          AGENT_PR_TOKEN: ${{ secrets.AGENT_PR_TOKEN }}
         run: |
           set -euo pipefail
 
+          from=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
           gh api graphql \
             -f login=unicco \
-            -f from="$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+            -f from="$from" \
             -f to="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             -f query='query($login:String!,$from:DateTime!,$to:DateTime!){
               user(login:$login){ contributionsCollection(from:$from,to:$to){
@@ -37,6 +39,17 @@ jobs:
           restricted=$(jq "$c.restrictedContributionsCount" stats.json)
           prs=$(jq "$c.totalPullRequestContributions" stats.json)
           rm -f stats.json
+
+          # unicco-agent（AI の machine user）が開いた PR は unicco の数に入らないので足す。
+          # AGENT_PR_TOKEN は fine-grained（持ち主 unicco・All repositories・Pull requests の Read だけ）。
+          # private を読めないと public の PR だけを数えるので、private の brain が見えなければ job を落とす。
+          if ! GH_TOKEN="$AGENT_PR_TOKEN" gh api repos/unicco/brain --silent; then
+            echo "::error::AGENT_PR_TOKEN cannot see private repositories"
+            exit 1
+          fi
+          agent_prs=$(GH_TOKEN="$AGENT_PR_TOKEN" gh api -X GET search/issues \
+            -f q="is:pr author:unicco-agent created:>=$from" --jq .total_count)
+          prs=$((prs + agent_prs))
 
           # METRICS_TOKEN が private を読めないと commits が公開ぶんだけになり、
           # 残りが restricted へ落ちる。黙って過少な数字を出さず job を落とす。
